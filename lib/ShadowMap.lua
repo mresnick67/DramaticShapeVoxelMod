@@ -29,6 +29,7 @@ local V = ...
 
 local Mat4 = V.require("Mat4")
 local Voxel = V.require("VoxelState")
+local Platform = V.require("Platform")
 
 local ShadowMap = {}
 
@@ -63,9 +64,24 @@ ShadowMap.KZ = -0.55      -- north drift per pixel of height
 -- to keep crisp, and finer buys nothing the grid can show. The smallest
 -- size that meets it wins, and the ladder tops out at 2048 (16 MB, and the
 -- depth buffer behind it matches) rather than chasing the target forever.
-ShadowMap.SIZES = { 1024, 1536, 2048 }
+-- On a phone the ladder is its bottom rung alone: the upper rungs buy
+-- shadow edges finer than a phone-sized screen resolves, at 2.5x and 4x
+-- the texels -- and the map is redrawn every frame anybody on it moves,
+-- so its size is paid per frame, in heat.
+ShadowMap.SIZES = Platform.mobile and { 1024 } or { 1024, 1536, 2048 }
 ShadowMap.TARGET = 0.45
 ShadowMap.res = 1024      -- the rung in use; read by the main pass's filter
+
+-- The least time between REDRAWS of the map, seconds; 0 is no throttle.
+-- The signature (see VoxelScene.shadowSignature) makes standing still
+-- free, but anybody WALKING changes their own pose stamp every frame, so
+-- while the world moves the whole sun pass redraws at the display's rate.
+-- On a phone that is most of a second sun pass per frame for a lag no one
+-- can see: at 0.05 the map refreshes twenty times a second, entity shadows
+-- trail their casters by at most three frames, and two frames in three
+-- keep last frame's map -- which stays exactly right in world space,
+-- because the frustum only moves when the map is redrawn.
+ShadowMap.MIN_INTERVAL = Platform.mobile and 0.05 or 0
 
 -- The tallest geometry the pass covers: gabled buildings and border forest
 -- run well under this, and the margin it buys costs only resolution --
@@ -154,7 +170,11 @@ local blank = nil             -- 1x1 stand-in so the sampler is never unbound
 local drawing = false
 local ready = false
 local lastSig = nil
+local lastMapAt = -1e9        -- when finish() last stamped a map (throttle)
 local prevBlend, prevAlphaMode = nil, nil
+
+-- same fallback BuildBudget uses, for the same headless-stub reason
+local clock = (love and love.timer and love.timer.getTime) or os.clock
 
 local IDENTITY = Mat4.identity()
 
@@ -424,6 +444,16 @@ function ShadowMap.stale(sig)
   return not ready or sig ~= lastSig
 end
 
+-- Whether a redraw a stale signature asks for should WAIT anyway (see
+-- MIN_INTERVAL). Never true while there is no map at all: the first frame
+-- of a scene must not open on the flat fallback for a twentieth of a
+-- second. Callers check it AFTER stale(), so a frame that can reuse its
+-- map never consults the clock.
+function ShadowMap.throttled()
+  if ShadowMap.MIN_INTERVAL <= 0 or not ready then return false end
+  return clock() - lastMapAt < ShadowMap.MIN_INTERVAL
+end
+
 -- Begin the sun pass. Returns false when it could not start, in which case
 -- the caller must not draw into it or call finish.
 function ShadowMap.begin(cx, cy, vw, vh)
@@ -497,6 +527,7 @@ function ShadowMap.finish(sig)
   love.graphics.setBlendMode(prevBlend or "alpha", prevAlphaMode)
   love.graphics.setColor(1, 1, 1, 1)
   lastSig = sig
+  lastMapAt = clock()
   ready = true
 end
 
@@ -504,6 +535,7 @@ end
 function ShadowMap.invalidate()
   canvas, canvasRes, blank = nil, 0, nil
   drawing, ready, lastSig = false, false, nil
+  lastMapAt = -1e9
 end
 
 return ShadowMap

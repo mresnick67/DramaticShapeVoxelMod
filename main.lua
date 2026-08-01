@@ -100,6 +100,8 @@ local Horde = V.require("Horde")
 local HordeGun = V.require("HordeGun")
 local HordeHud = V.require("HordeHud")
 local HordeSfx = V.require("HordeSfx")
+local Platform = V.require("Platform")
+local RenderScale = V.require("RenderScale")
 
 -- Forward declaration: the voxel pipeline's update hook (registered below)
 -- calls this, and it is defined further down with the settings it drives.
@@ -127,12 +129,19 @@ local applyFull
 -- is ALREADY in pixels per world pixel (Zoom.scale over Renderer:fitScale,
 -- which measures the drawable), so the closures ctx.drawFx runs were being
 -- scaled for a canvas 2.6x bigger than the one they drew into.
+-- ... and then scaled DOWN by the internal resolution (see RenderScale):
+-- the third return is the factor, which the FX overlay's own scale has to
+-- ride so a "!" bubble lands the same size on the small canvas as it would
+-- have on the big one. The stretch back up happens at the
+-- setWorldOverride seam, installed below.
 local function sceneSize(ctx)
   if love.graphics and love.graphics.getPixelDimensions then
     local pw, ph = love.graphics.getPixelDimensions()
-    if pw and ph and pw > 0 and ph > 0 then return pw, ph end
+    if pw and ph and pw > 0 and ph > 0 then
+      return RenderScale.size(pw, ph)
+    end
   end
-  return ctx.width, ctx.height
+  return RenderScale.size(ctx.width, ctx.height)
 end
 
 local voidFill = { last = nil }
@@ -251,34 +260,39 @@ mod.content.render_pipelines:register("voxel", {
     -- PIXEL resolution (see sceneSize) so the 3D pass is crisp rather than
     -- a magnified low-res image, while the FX closures keep drawing in
     -- world-pixel units.
-    local sw, sh = sceneSize(ctx)
-    -- With AA on, the whole pass runs into a canvas BIGGER than the window
+    local sw, sh, sf = sceneSize(ctx)
+    -- With AA on, the whole pass runs into a canvas BIGGER than the target
     -- and is folded back down at the end (see AntiAlias).  Nothing between
     -- these two lines knows: every pass in the frame measures itself in the
     -- canvas it was handed, so the sky's dither, the water's march and the
     -- camera itself all come out the same picture at a higher sample rate.
+    -- It expands from the RES-scaled size (see RenderScale), so the two
+    -- knobs stack: 50% RES under 4X AA renders exactly the window's own
+    -- pixel count, smoothed.
     local rw, rh = AntiAlias.expand(sw, sh)
     local canvas = VoxelScene.render(ctx.state, rw, rh,
                                      ctx.vw, ctx.vh, ctx.paletteFor)
     if not canvas then return nil end   -- fall back to the 2D path
     if Voxel3D.beginOverlay() then
       -- the FX closures are ordinary 2D draws sized in DISPLAY pixels, and
-      -- they are drawing into the supersampled canvas alongside everything
-      -- else -- so the scale goes up with it, or the "!" bubble lands the
-      -- right place at half the size.  project() already answers in canvas
+      -- they are drawing into the working canvas alongside everything else
+      -- -- so the scale rides BOTH factors: down by the internal resolution
+      -- (sf), up by the supersample.  project() already answers in canvas
       -- pixels, so only the scale needs saying.
       ctx.drawFx(function(wx, wy) return Voxel3D.project(wx, 0, wy) end,
-                 ctx.scale * AntiAlias.factor())
+                 ctx.scale * (sf or 1) * AntiAlias.factor())
       -- the horde's readout rides the same overlay, over the FX: health,
       -- ammunition, the crosshair and the banners, sized in the same
-      -- supersampled canvas pixels everything else here is drawn in. A
-      -- headset never reaches this line (drawWorld returns the mirror
-      -- above) -- lib/VR draws the same HUD onto each eye instead.
-      HordeHud.drawFlat(rw, rh, ctx.scale * AntiAlias.factor())
+      -- working-canvas pixels everything else here is drawn in (down by
+      -- the internal resolution, up by the supersample). A headset never
+      -- reaches this line (drawWorld returns the mirror above) -- lib/VR
+      -- draws the same HUD onto each eye instead.
+      HordeHud.drawFlat(rw, rh, ctx.scale * (sf or 1) * AntiAlias.factor())
       Voxel3D.endOverlay()
     end
-    -- and back to the window's own size, which is what the engine composites
-    -- one canvas pixel to one display pixel.  A pass-through when AA is off.
+    -- and back down: AA folds to the RES-scaled size (a pass-through when
+    -- AA is off), and the stretch from there to the window's own pixels
+    -- happens at the setWorldOverride seam (see RenderScale.install).
     return AntiAlias.resolve(canvas, sw, sh, "world")
   end,
 
@@ -288,6 +302,7 @@ mod.content.render_pipelines:register("voxel", {
     AntiAlias.invalidate()
     ChunkMesher.invalidate()   -- no map id = every cached mesh
     VR.invalidate()            -- the mirror, and FBO ids of dead canvases
+    RenderScale.invalidate()   -- the upscale canvas is a GPU object too
   end,
 })
 
@@ -347,16 +362,22 @@ applyFull = function(level)
   if not opts then return end
 
   -- the miniature blur at its strongest: FULL is the diorama look, and the
-  -- tilt-shift is most of what makes it read as a model
-  Pipelines.setLevel("tiltshift", Pipelines.maxLevel("tiltshift"))
+  -- tilt-shift is most of what makes it read as a model. On a phone the
+  -- preset reaches for the FIRST rung instead: two more gaussian passes at
+  -- their widest is exactly the kind of heat a battery-driven GPU cannot
+  -- spend, and rung 1 is most of the miniature for a third of the reach.
+  Pipelines.setLevel("tiltshift", Platform.mobile and 1
+                                  or Pipelines.maxLevel("tiltshift"))
   Pipelines.syncOptions(opts)
   -- the horizon flat. The curve bends the world away from a walking player,
   -- which fights a fixed diorama framing
   WorldCurve.setting:setIndex(1, Game)
   -- and the water reflecting everything it can: FULL is the diorama at its
   -- most photographed, and a lake with the sky and the shoreline in it is
-  -- most of what makes the model read as being outdoors
-  Water.setting:setIndex(1, Game)
+  -- most of what makes the model read as being outdoors. On a phone the
+  -- preset stops at SKY -- the march is the mod's most expensive shader,
+  -- and SKY is most of the look for a fraction of the cost (see Water).
+  Water.setting:set(Platform.mobile and "sky" or "full", Game)
   -- and the view fitted to the window
   opts.zoom = 0
   Zoom.applyOptions(opts)
@@ -474,6 +495,18 @@ local SETTINGS = {
     .. "to make somebody ill in a headset. Turn it on if you have your sea "
     .. "legs and want the continuity.",
     when = function() return VR.enabled() end, full = true },
+  -- `full = true` for the same cost-knob reason as AA, pointed the other
+  -- way: RES is what the look costs, not part of the look FULL owns, so
+  -- the row survives the preset -- a phone that overheats under FULL must
+  -- keep its way down. The two stack (AA expands from the RES-scaled
+  -- size), so 50% RES under 4X AA is the window's own pixel count,
+  -- smoothed.
+  { RenderScale.setting,
+    "The diorama's internal resolution, as a share of the screen's pixels. "
+    .. "Every pass shrinks with it -- water, blur, frost -- so 50% is a "
+    .. "quarter of the GPU work, stretched back up pixel-art crisp. "
+    .. "Phones open here; FULL is the desktop look.",
+    full = true },
 }
 
 local schema = {}
@@ -1053,6 +1086,16 @@ do
     Game.dramaticShapeAnchorHold = true
   end
 end
+
+-- ------- the internal resolution's way back up
+--
+-- The scene passes render smaller than the window on a phone (see
+-- RenderScale, and sceneSize above); this is the one seam every finished
+-- world image passes through on its way to the engine's blit -- free-roam
+-- and staged battle alike, AFTER the tilt-shift has run on the small
+-- canvas -- so it is where the image is stretched back to window size.
+-- Installed here, beside the other engine seams this file names.
+RenderScale.install()
 
 -- The overworld's own pushBattle is the choke point for a wild encounter or
 -- a trainer, and it is wrapped. A battle that arrives some other way -- a

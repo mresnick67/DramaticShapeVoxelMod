@@ -791,6 +791,10 @@ local function castShadows(state, terrain, nbMesh, posed, cx, cy, vw, vh,
   -- has to follow them (VR frames only; see render)
   if battleToken then sig = sig .. "|btl" .. tostring(battleToken) end
   if not ShadowMap.stale(sig) then return end
+  -- stale but recently drawn: keep last frame's map (see MIN_INTERVAL --
+  -- walking makes the signature stale every frame, and on a phone the sun
+  -- pass is not worth running at the display's own rate)
+  if ShadowMap.throttled() then return end
   if not ShadowMap.begin(cx, cy, vw, vh) then return end
 
   ShadowMap.draw(terrain, atlasFor(state.map), nil)

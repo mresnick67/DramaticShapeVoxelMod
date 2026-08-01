@@ -94,9 +94,15 @@ local Water = {}
 Water.KEY = "water"
 Water.LABEL = "WATER"
 
+-- ... and on a phone it stands there by DEFAULT. SKY is most of the look
+-- for a fraction of the cost -- the march is the single most expensive
+-- shader in the mod, and a passively-cooled GPU pays for it in heat. The
+-- ladder keeps its order and FULL stays one keypress away; only the
+-- fallback for a session that never chose moves.
 Water.setting = ModSetting.new(Water.KEY, Water.LABEL,
                                { "full", "sky", "off" },
-                               { "FULL", "SKY", "OFF" })
+                               { "FULL", "SKY", "OFF" },
+                               V.require("Platform").mobile and "sky" or nil)
 
 function Water.level()
   local v = Water.setting:get()

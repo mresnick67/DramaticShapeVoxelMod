@@ -1,5 +1,62 @@
 # Changelog
 
+## (performance fork)
+
+An unofficial fork tuned for phones. Nothing here changes what the mod
+draws at FULL settings on a desktop; it changes what a phone is asked to
+pay for by default, and gives every machine a way to pay less.
+
+### Fixed
+
+- **Every framebuffer was density-squared on phones.** `newCanvas(w, h)`
+  defaults a canvas's dpiscale to the display's, and `w`/`h` here were
+  already PIXELS -- so on a 3x phone the scene canvas, its depth buffer,
+  the water mirror, both tilt-shift buffers, both DOF buffers, the HUD
+  frost and the shadow map each came out 3x per axis: the "window-sized"
+  scene was NINE times the screen's pixels, rendered in full and then
+  downsampled to a ninth at the composite. TerrainAtlas and BattlePics
+  already passed `dpiscale = 1` for exactly this reason; now every canvas
+  the mod allocates does. Desktops (dpiscale 1) are bit-identical; phones
+  render the pixels their screens can actually show. This alone is most
+  of the difference between the stock mod cooking a phone and not.
+
+### Added
+
+- **RES, a new options row: the diorama's internal resolution.** Every 3D
+  pass in the mod rendered at the window's pixel dimensions -- over three
+  million pixels on a modern phone, and the water's mirror copy, the
+  tilt-shift blur and the battle's depth of field all inherited the size
+  and multiplied the cost. The scene (free-roam and staged battle alike)
+  now renders on a canvas of FULL / 75% / 50% / 35% of the screen's pixels
+  and is stretched back up, nearest-filtered, in one cheap blit at the very
+  end -- after the tilt-shift, so the blur runs on the small canvas too.
+  50% is a quarter of the GPU work in every pass at once, and at the clean
+  2x ratio each scene pixel lands as an exact 2x2 block. Phones default to
+  50%; desktops keep FULL. The row survives the FULL preset -- a phone that
+  overheats under FULL must keep its way down.
+
+### Changed, on phones only (iOS and Android; desktops are untouched)
+
+- **WATER defaults to SKY.** The FULL rung's screen-space ray march is the
+  single most expensive shader in the mod, and SKY was always documented as
+  most of the look for a fraction of the cost. The ladder keeps its order;
+  FULL stays one keypress away.
+- **The FULL preset reaches for phone-sized rungs**: tilt-shift 1 instead
+  of 3, water SKY instead of FULL. It is the same preset -- the diorama,
+  staged battles, the synced clock -- minus the two settings that turn a
+  passively-cooled GPU into a hand warmer.
+- **The shadow map stops at 1024** instead of climbing to 2048: the upper
+  rungs resolve shadow edges finer than a phone screen shows, at up to 4x
+  the texels, paid on every redraw.
+- **The sun pass redraws at most 20 times a second.** Anybody walking
+  changes the shadow signature every frame, so the whole scene was being
+  re-rendered from the sun at the display's own rate. Between redraws the
+  frame keeps the previous map, which stays exactly right in world space;
+  a moving character's shadow trails it by at most three frames.
+
+Set `DS_FORCE_MOBILE=1` in the environment to exercise the phone tuning on
+a desktop.
+
 ## 1.5.4
 
 ### Added

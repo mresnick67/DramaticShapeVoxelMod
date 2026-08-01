@@ -33,18 +33,33 @@ end
 -- `values` are the stored values in ladder order and `labels` what the row
 -- shows for each; values[1] is the default, and the one an unreadable or
 -- unrecognised stored value falls back to.
-function ModSetting.new(key, label, values, labels)
-  return setmetatable({
+--
+-- `default` (optional) names a different value as the default -- the ladder
+-- keeps its order, only the fallback moves. This is what lets a setting
+-- default differently per platform (Water opens on SKY on a phone, FULL on
+-- a desktop) without reordering rungs a README already documents. It has
+-- to reach the schema too: the engine answers an unset key with the schema
+-- row's own default (Loader options.get), so a fallback that only lived
+-- here would disagree with what the manager's page shows.
+function ModSetting.new(key, label, values, labels, default)
+  local self = setmetatable({
     key = key, label = label, values = values, labels = labels,
     index = nil,          -- nil = not yet read back from the persisted options
+    defaultIndex = 1,
   }, ModSetting)
+  if default ~= nil then
+    for i, v in ipairs(values) do
+      if v == default then self.defaultIndex = i end
+    end
+  end
+  return self
 end
 
 local function indexOf(self, value)
   for i, v in ipairs(self.values) do
     if v == value then return i end
   end
-  return 1
+  return self.defaultIndex or 1
 end
 
 -- What the player left it at last session. Read lazily rather than at load
@@ -95,6 +110,12 @@ function ModSetting:cycle(game, dir)
   return self:setIndex(self:read() + (dir or 1), game)
 end
 
+-- Set by VALUE rather than by rung, for callers that mean "put it on SKY"
+-- and should not have to know which index SKY is this release.
+function ModSetting:set(value, game)
+  return self:setIndex(indexOf(self, value), game)
+end
+
 -- Adopt a value set from somewhere else (the mod manager's settings page,
 -- which writes and persists on its own). Nothing to store: just move the
 -- cached index so the next read agrees with it.
@@ -121,12 +142,13 @@ end
 function ModSetting:schema(help)
   local choices = {}
   for i, v in ipairs(self.values) do choices[i] = { self.labels[i], v } end
+  local default = self.values[self.defaultIndex or 1]
   if #self.values == 2 and self.values[1] == false then
     return { key = self.key, type = "toggle", label = self.label,
-             default = self.values[1], help = help }
+             default = default, help = help }
   end
   return { key = self.key, type = "choice", label = self.label,
-           choices = choices, default = self.values[1], help = help }
+           choices = choices, default = default, help = help }
 end
 
 return ModSetting

@@ -43,6 +43,7 @@ local BattleBillboard = V.require("BattleBillboard")
 local VoxelGrid = V.require("VoxelGrid")
 local DayNight = V.require("DayNight")
 local AntiAlias = V.require("AntiAlias")
+local RenderScale = V.require("RenderScale")
 local PaletteFX = require("src.render.PaletteFX")
 local Map = require("src.world.Map")
 
@@ -82,6 +83,18 @@ function BattleScene.letterbox()
   local Renderer = require("src.render.Renderer")
   local pw, ph = BattleScene.pixelSize()
   local s = Renderer:fitScale()
+  -- The internal resolution (see RenderScale): the whole staged shot is
+  -- laid out, rendered, blurred and frosted in a canvas this much smaller,
+  -- and stretched back up at the setWorldOverride seam like the free-roam
+  -- pass. `s` scales WITH the frame, so every letterbox offset, HUD rect
+  -- and frost lookup derives from numbers that agree with the canvas they
+  -- land in -- the ratios all of them are built from are scale-invariant.
+  local f = RenderScale.factor()
+  if f < 1 then
+    pw = math.max(1, math.floor(pw * f))
+    ph = math.max(1, math.floor(ph * f))
+    s = s * f
+  end
   return math.floor((pw - BattleScene.GB_W * s) / 2),
          math.floor((ph - BattleScene.GB_H * s) / 2),
          s, pw, ph
@@ -319,6 +332,10 @@ local function castShadows(state, arena, terrain, nbMesh, cx, cy, vw, vh,
   if not ShadowMap.available() then return end
   local sig = shadowSignature(state, arena, terrain, nbMesh, token)
   if not ShadowMap.stale(sig) then return end
+  -- stale but recently drawn: keep last frame's map (see MIN_INTERVAL) --
+  -- the drift moves this camera every frame, which is the free-roam
+  -- walking case wearing a tuxedo
+  if ShadowMap.throttled() then return end
   if not ShadowMap.begin(cx, cy, vw, vh) then return end
 
   ShadowMap.draw(terrain, atlasFor(host), nil)
