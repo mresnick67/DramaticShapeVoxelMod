@@ -133,7 +133,9 @@ local targets = {}
 local function targetFor(slot, w, h)
   local t = targets[slot]
   if not (t and t.w == w and t.h == h) then
-    local ok, c = pcall(love.graphics.newCanvas, w, h)
+    -- dpiscale 1: pixel-sized buffer, like every other framebuffer here
+    -- (see Voxel3D.newDepth for the highdpi trap)
+    local ok, c = pcall(love.graphics.newCanvas, w, h, { dpiscale = 1 })
     if not (ok and c) then return nil end
     -- nearest, like the canvas it stands in for: this one is composited a
     -- canvas pixel to a display pixel, and the smoothing has already happened
