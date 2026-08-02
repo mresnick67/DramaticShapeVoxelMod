@@ -536,7 +536,11 @@ function Sky.discImage(moon, twilight)
   if discBake.key == key and discBake.img then return discBake.img end
   local r, px = Sky.DISC_BAKE_R, Sky.DISC_BAKE_PX
   local size = (2 * r + 1) * px
-  local ok, canvas = pcall(love.graphics.newCanvas, size, size)
+  -- dpiscale 1: `size` is BAKE TEXELS, and the highdpi default would
+  -- rasterize the disc density^2 larger for texels nothing samples (see
+  -- Voxel3D.newDepth for the trap)
+  local ok, canvas = pcall(love.graphics.newCanvas, size, size,
+                           { dpiscale = 1 })
   if not (ok and canvas) then return nil end
   pcall(canvas.setFilter, canvas, "nearest", "nearest")
   local g = love.graphics

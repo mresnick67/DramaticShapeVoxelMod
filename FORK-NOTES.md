@@ -2,7 +2,8 @@
 
 Personal fork of https://github.com/DramaticShape/DramaticShapeVoxelMod
 tuned for phones (gated on iOS/Android; desktops bit-identical).
-Base: upstream release v1.4.1 (c82598b). Fork version: 1.4.1.1 --
+Base: upstream release v1.5.2 (2ce4458, the PCVR/first-person
+release). Fork version: 1.5.2.1 --
 upstream's version plus a fork digit (free-form string; the engine's
 semver parser ignores it for range math, which is fine).
 See CHANGELOG.md "1.4.1 (performance fork)" for what changed and why;
@@ -13,7 +14,7 @@ See CHANGELOG.md "1.4.1 (performance fork)" for what changed and why;
 ```sh
 cd gen1recomp
 python3 tools/modkit.py pack ../DramaticShapeVoxelMod-fork \
-  -o ../DramaticShapeVoxelMod-1.4.1.1.zip
+  -o ../DramaticShapeVoxelMod-1.5.2.1.zip
 ```
 
 Install on the phone the usual way: launcher -> MODS -> Import mod .zip
@@ -28,6 +29,9 @@ works because it is an imported zip, never fused).
   default 50%, self-upscale at the Renderer:setWorldOverride seam
 - phone defaults: WATER=SKY, FULL preset picks tiltshift 1 + SKY
 - shadow map clamped to 1024, sun-pass redraws throttled to 20 Hz
+- dpiscale=1 also applied to new-in-1.5.x sites: Sky's sun/moon disc
+  bake and OverworldBattle's battle-anim layer (candidates for a PR #52
+  addendum; VR.lua's two sites are Windows-only and left alone)
 - dpiscale=1 also applied to upstream 1.4.1's new AntiAlias fold buffer
   (their AA row composes with RES: it supersamples from the RES-scaled
   size, so 50% RES under 4X AA is the window's own pixel count, smoothed)

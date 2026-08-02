@@ -615,8 +615,9 @@ function OverworldBattle.animTexture(battle)
   if not (innerAnim and battle) then return nil end
   if not (love.graphics and love.graphics.newCanvas) then return nil end
   if not animLayer then
+    -- dpiscale 1, like texCanvasFor's below: a GB-frame layer in PIXELS
     local ok, c = pcall(love.graphics.newCanvas,
-                        BattleScene.GB_W, BattleScene.GB_H)
+                        BattleScene.GB_W, BattleScene.GB_H, { dpiscale = 1 })
     if not (ok and c) then return nil end
     pcall(c.setFilter, c, "nearest", "nearest")
     animLayer = c
