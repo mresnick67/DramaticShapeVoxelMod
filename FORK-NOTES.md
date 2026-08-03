@@ -2,8 +2,10 @@
 
 Personal fork of https://github.com/DramaticShape/DramaticShapeVoxelMod
 tuned for phones (gated on iOS/Android; desktops bit-identical).
-Base: upstream release v1.5.2 (2ce4458, the PCVR/first-person
-release). Fork version: 1.5.2.1 --
+Base: upstream release v1.5.4 (9700806; horde mode, VR smooth turn,
+and castdrian's iOS PR #48 -- PixelCanvas, which is our dpiscale fix
+as upstream's own helper, though it only swept 4 of the 11 sites).
+Fork version: 1.5.4.1 --
 upstream's version plus a fork digit (free-form string; the engine's
 semver parser ignores it for range math, which is fine).
 See CHANGELOG.md "1.4.1 (performance fork)" for what changed and why;
@@ -14,7 +16,7 @@ See CHANGELOG.md "1.4.1 (performance fork)" for what changed and why;
 ```sh
 cd gen1recomp
 python3 tools/modkit.py pack ../DramaticShapeVoxelMod-fork \
-  -o ../DramaticShapeVoxelMod-1.5.2.1.zip
+  -o ../DramaticShapeVoxelMod-1.5.4.1.zip  # (hand-packed; see below)
 ```
 
 Install on the phone the usual way: launcher -> MODS -> Import mod .zip
@@ -29,6 +31,10 @@ works because it is an imported zip, never fused).
   default 50%, self-upscale at the Renderer:setWorldOverride seam
 - phone defaults: WATER=SKY, FULL preset picks tiltshift 1 + SKY
 - shadow map clamped to 1024, sun-pass redraws throttled to 20 Hz
+- upstream 1.5.3 disables the real shadow map on ALL of iOS (castdrian's
+  Metal build loses it); this fork narrows the gate to Metal renderers,
+  so the GLES build keeps its cast shadows
+- dpiscale=1 on 1.5.4's new HordeHud panel
 - dpiscale=1 also applied to new-in-1.5.x sites: Sky's sun/moon disc
   bake and OverworldBattle's battle-anim layer (candidates for a PR #52
   addendum; VR.lua's two sites are Windows-only and left alone)

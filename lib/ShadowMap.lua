@@ -241,8 +241,16 @@ end
 -- where the canvas cannot be made -- VoxelScene then keeps the flat decal
 -- shadows, which need nothing but a quad.
 function ShadowMap.available()
+  -- Upstream turns the sun pass off for ALL of iOS ("use decal shadows on
+  -- Metal", 1.5.3): the LOVE-12/Metal build loses the packed-depth map.
+  -- This fork ships on LOVE 11.5's GLES backend, where the map renders
+  -- correctly (and cheaply, at the 1024 rung + redraw throttle above) --
+  -- so the gate asks the RENDERER rather than the OS, and only a Metal
+  -- context falls back to decals. An unanswerable probe keeps upstream's
+  -- conservative answer.
   if love.system and love.system.getOS and love.system.getOS() == "iOS" then
-    return false
+    local ok, renderer = pcall(love.graphics.getRendererInfo)
+    if not ok or renderer == "Metal" then return false end
   end
   if not (love.graphics and love.graphics.newCanvas
           and love.graphics.setDepthMode) then

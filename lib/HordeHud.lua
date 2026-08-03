@@ -395,7 +395,9 @@ function HordeHud.panelTexture()
   if not F then return nil end
 
   if not panelCanvas then
-    local ok, c = pcall(love.graphics.newCanvas, PANEL_W, PANEL_H)
+    -- dpiscale 1, like PixelCanvas everywhere: PANEL_W/H are pixels
+    local ok, c = pcall(love.graphics.newCanvas, PANEL_W, PANEL_H,
+                        { dpiscale = 1 })
     if not ok then return nil end
     panelCanvas = c
     pcall(panelCanvas.setFilter, panelCanvas, "nearest", "nearest")
